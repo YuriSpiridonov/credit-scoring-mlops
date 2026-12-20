@@ -1,0 +1,25 @@
+stages:
+  prepare:
+    cmd: python -m src.data.prepare --input UCI_Credit_Card.csv --output data/processed/credit_card.csv
+    deps:
+      - UCI_Credit_Card.csv
+      - src/data/validation.py
+      - src/data/prepare.py
+    outs:
+      - data/processed/credit_card.csv
+  train:
+    cmd: python -m src.models.train --input data/processed/credit_card.csv --model models/credit_default.joblib
+    deps:
+      - data/processed/credit_card.csv
+      - src/features.py
+      - src/models/train.py
+      - params.yaml
+    params:
+      - params.yaml:
+          - random_state
+          - test_size
+          - cv
+    outs:
+      - models/credit_default.joblib
+    metrics:
+      - metrics.json
