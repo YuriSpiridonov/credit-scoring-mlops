@@ -23,3 +23,43 @@ stages:
       - models/credit_default.joblib
     metrics:
       - metrics.json
+  train_nn:
+    cmd: python -m src.models.train_nn --input data/processed/credit_card.csv --model models/credit_nn.pt --preprocessor models/preprocessor.joblib --metrics metrics_nn.json
+    deps:
+      - data/processed/credit_card.csv
+      - src/features.py
+      - src/models/nn.py
+      - src/models/train_nn.py
+    params:
+      - random_state
+      - test_size
+      - nn
+    outs:
+      - models/credit_nn.pt
+      - models/preprocessor.joblib
+    metrics:
+      - metrics_nn.json:
+          cache: false
+  convert_onnx:
+    cmd: python -m src.models.onnx_conversion --input data/processed/credit_card.csv --model models/credit_nn.pt --preprocessor models/preprocessor.joblib --output models/credit_nn.onnx --report reports/onnx_validation.json
+    deps:
+      - models/credit_nn.pt
+      - models/preprocessor.joblib
+      - src/models/onnx_conversion.py
+    outs:
+      - models/credit_nn.onnx
+    metrics:
+      - reports/onnx_validation.json:
+          cache: false
+  optimize:
+    cmd: python -m src.models.optimize --input data/processed/credit_card.csv --model models/credit_nn.pt --onnx models/credit_nn.onnx --report reports/optimization.json
+    deps:
+      - models/credit_nn.onnx
+      - models/credit_nn.pt
+      - src/models/optimize.py
+    outs:
+      - models/credit_nn_int8.onnx
+      - models/credit_nn_pruned.onnx
+    metrics:
+      - reports/optimization.json:
+          cache: false

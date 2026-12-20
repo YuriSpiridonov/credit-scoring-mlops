@@ -1,0 +1,29 @@
+{
+  "validation": {
+    "rows": 6000,
+    "max_abs_diff": 1.1920928955078125e-07,
+    "mean_abs_diff": 2.692970646478443e-08,
+    "class_agreement": 1.0,
+    "passed": true
+  },
+  "cpu_speed": [
+    {
+      "batch": 1,
+      "torch_ms": 0.1415,
+      "onnx_ms": 0.0206,
+      "speedup": 6.87
+    },
+    {
+      "batch": 64,
+      "torch_ms": 0.2205,
+      "onnx_ms": 0.0399,
+      "speedup": 5.53
+    },
+    {
+      "batch": 1024,
+      "torch_ms": 0.5541,
+      "onnx_ms": 0.2055,
+      "speedup": 2.7
+    }
+  ]
+}

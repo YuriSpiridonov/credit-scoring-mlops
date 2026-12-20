@@ -1,3 +1,5 @@
+# Колеса PyTorch только для CPU: они в несколько раз меньше сборки с CUDA.
+--extra-index-url https://download.pytorch.org/whl/cpu
 pandas>=2.0
 PyYAML>=6.0
 numpy>=1.24
@@ -13,4 +15,9 @@ requests>=2.31
 pytest>=7.4
 black>=23.0
 flake8>=6.0
-dvc>=3.0
+dvc[s3]>=3.0
+torch>=2.5
+onnx>=1.17
+onnxscript>=0.2
+onnxruntime>=1.20
+tabulate>=0.9

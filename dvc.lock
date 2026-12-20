@@ -6,8 +6,8 @@ stages:
     deps:
     - path: UCI_Credit_Card.csv
       hash: md5
-      md5: 940b416bb13a9b24bb5c9e1589284005
-      size: 2862995
+      md5: 63d066fff365977c74ff63f844a5b039
+      size: 2892996
     - path: src/data/prepare.py
       hash: md5
       md5: 2a214a3c3ff55f55439d447a90a48adf
@@ -31,16 +31,16 @@ stages:
       size: 3677209
     - path: params.yaml
       hash: md5
-      md5: 82aa083eecf0e48f83ecb433648f4118
-      size: 41
+      md5: 163f570621cbb5fefac574f0e9fdcfbc
+      size: 175
     - path: src/features.py
       hash: md5
       md5: 36b5aeccd8177151632930b45f6ef33d
       size: 1032
     - path: src/models/train.py
       hash: md5
-      md5: 2efb6d19191217133cc4fea5e8a8a27e
-      size: 5771
+      md5: 7735ee8dc2e553bf576280aa498bd5f1
+      size: 6265
     params:
       params.yaml:
         cv: 3
@@ -53,5 +53,110 @@ stages:
       size: 136
     - path: models/credit_default.joblib
       hash: md5
-      md5: 4b90e7007c5176da7e37b99d8a72bf99
-      size: 5978
+      md5: d5f5509e7a0ed1ecdc577e6e3f86a50a
+      size: 5981
+  train_nn:
+    cmd: python -m src.models.train_nn --input data/processed/credit_card.csv 
+      --model models/credit_nn.pt --preprocessor models/preprocessor.joblib 
+      --metrics metrics_nn.json
+    deps:
+    - path: data/processed/credit_card.csv
+      hash: md5
+      md5: 238ac45ce71fb5e0c1b2ba6d8214655c
+      size: 3677209
+    - path: src/features.py
+      hash: md5
+      md5: 36b5aeccd8177151632930b45f6ef33d
+      size: 1032
+    - path: src/models/nn.py
+      hash: md5
+      md5: 4c57bdcc2b859829ca0b286ae4e0eeee
+      size: 2356
+    - path: src/models/train_nn.py
+      hash: md5
+      md5: 50106f39378135a9d2c5a2b6cee973a9
+      size: 6400
+    params:
+      params.yaml:
+        nn:
+          hidden_sizes:
+          - 128
+          - 64
+          dropout: 0.2
+          learning_rate: 0.001
+          batch_size: 256
+          max_epochs: 40
+          patience: 5
+          val_size: 0.15
+        random_state: 42
+        test_size: 0.2
+    outs:
+    - path: metrics_nn.json
+      hash: md5
+      md5: 7625ac9c676dc4893c33db8f51d8fd9e
+      size: 135
+    - path: models/credit_nn.pt
+      hash: md5
+      md5: d28346695100949d6a98655363476bdb
+      size: 58719
+    - path: models/preprocessor.joblib
+      hash: md5
+      md5: 56ab85183a8d98fbee9b8e9debd3377d
+      size: 5018
+  convert_onnx:
+    cmd: python -m src.models.onnx_conversion --input 
+      data/processed/credit_card.csv --model models/credit_nn.pt --preprocessor 
+      models/preprocessor.joblib --output models/credit_nn.onnx --report 
+      reports/onnx_validation.json
+    deps:
+    - path: models/credit_nn.pt
+      hash: md5
+      md5: d28346695100949d6a98655363476bdb
+      size: 58719
+    - path: models/preprocessor.joblib
+      hash: md5
+      md5: 56ab85183a8d98fbee9b8e9debd3377d
+      size: 5018
+    - path: src/models/onnx_conversion.py
+      hash: md5
+      md5: 3fd85790d4b2a1e5f2c7e39130a169e1
+      size: 5665
+    outs:
+    - path: models/credit_nn.onnx
+      hash: md5
+      md5: 50b8824544c177dc2e7509db0357a9f9
+      size: 60559
+    - path: reports/onnx_validation.json
+      hash: md5
+      md5: d187c7e77c29c85c3ac8995368bcd1cc
+      size: 542
+  optimize:
+    cmd: python -m src.models.optimize --input data/processed/credit_card.csv 
+      --model models/credit_nn.pt --onnx models/credit_nn.onnx --report 
+      reports/optimization.json
+    deps:
+    - path: models/credit_nn.onnx
+      hash: md5
+      md5: 50b8824544c177dc2e7509db0357a9f9
+      size: 60559
+    - path: models/credit_nn.pt
+      hash: md5
+      md5: d28346695100949d6a98655363476bdb
+      size: 58719
+    - path: src/models/optimize.py
+      hash: md5
+      md5: 3b2601fead3d9a7431be836bb681dbcb
+      size: 7653
+    outs:
+    - path: models/credit_nn_int8.onnx
+      hash: md5
+      md5: 0794f941ca44b596692bf17e3b8e43a8
+      size: 21454
+    - path: models/credit_nn_pruned.onnx
+      hash: md5
+      md5: 7138380cfe9eef9e5d89efbf3a4901e7
+      size: 27525
+    - path: reports/optimization.json
+      hash: md5
+      md5: 931bb19d224a4a6cf0e848d8626217ae
+      size: 657

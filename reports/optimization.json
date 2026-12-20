@@ -1,0 +1,26 @@
+{
+  "fp32": {
+    "size_kb": 59.1,
+    "roc_auc": 0.7741,
+    "max_abs_diff_vs_fp32": 0.0,
+    "class_agreement_vs_fp32": 1.0,
+    "latency_ms_batch_1": 0.0199,
+    "latency_ms_batch_1024": 0.4005
+  },
+  "int8_dynamic": {
+    "size_kb": 21.0,
+    "roc_auc": 0.7731,
+    "max_abs_diff_vs_fp32": 0.12152,
+    "class_agreement_vs_fp32": 0.9802,
+    "latency_ms_batch_1": 0.0273,
+    "latency_ms_batch_1024": 0.3946
+  },
+  "pruned_50pct": {
+    "size_kb": 26.9,
+    "roc_auc": 0.7649,
+    "max_abs_diff_vs_fp32": 0.25835,
+    "class_agreement_vs_fp32": 0.9448,
+    "latency_ms_batch_1": 0.0191,
+    "latency_ms_batch_1024": 0.1878
+  }
+}

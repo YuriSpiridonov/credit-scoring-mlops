@@ -37,10 +37,14 @@ def load_params(path: str = "params.yaml") -> dict[str, float | int]:
     return params
 
 
-def build_pipeline(features: pd.DataFrame) -> Pipeline:
-    """Создать типизированный sklearn Pipeline."""
+def build_preprocessor(features: pd.DataFrame) -> ColumnTransformer:
+    """Создать преобразование признаков: числа масштабируются, категории кодируются.
+
+    Плотный выход OneHotEncoder нужен нейронной сети, она не принимает
+    разреженные матрицы.
+    """
     categorical = features.select_dtypes(
-        include=["object", "category"]
+        include=["object", "category", "string"]
     ).columns.tolist()
     numeric = [column for column in features.columns if column not in categorical]
     numeric_pipe = Pipeline(
@@ -49,18 +53,22 @@ def build_pipeline(features: pd.DataFrame) -> Pipeline:
     categorical_pipe = Pipeline(
         [
             ("imputer", SimpleImputer(strategy="most_frequent")),
-            ("encoder", OneHotEncoder(handle_unknown="ignore")),
+            ("encoder", OneHotEncoder(handle_unknown="ignore", sparse_output=False)),
         ]
     )
-    preprocess = ColumnTransformer(
+    return ColumnTransformer(
         [
             ("numeric", numeric_pipe, numeric),
             ("categorical", categorical_pipe, categorical),
         ]
     )
+
+
+def build_pipeline(features: pd.DataFrame) -> Pipeline:
+    """Создать sklearn Pipeline с логистической регрессией (базовая модель)."""
     return Pipeline(
         [
-            ("preprocess", preprocess),
+            ("preprocess", build_preprocessor(features)),
             ("model", LogisticRegression(max_iter=1000, class_weight="balanced")),
         ]
     )
