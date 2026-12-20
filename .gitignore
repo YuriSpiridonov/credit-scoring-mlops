@@ -21,3 +21,4 @@ k8s/overlays/*/secrets.env
 
 # Сгенерированные партии для мониторинга
 data/current/
+k8s/pipeline/secrets.env

@@ -49,8 +49,8 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Проверить стиль
         run: |
-          python -m flake8 src tests scripts
-          python -m black --check src tests scripts
+          python -m flake8 src tests scripts airflow monitoring
+          python -m black --check src tests scripts airflow monitoring
       - name: Получить модель из DVC или обучить заново
         # В форках секретов нет: тогда модель обучается в CI.
         run: |
@@ -82,6 +82,8 @@ jobs:
               -schema-location default \
               -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
           done
+          cp k8s/pipeline/secrets.env.example k8s/pipeline/secrets.env
+          kubectl kustomize k8s/pipeline | ./kubeconform -strict -summary
           kubectl kustomize k8s/monitoring | ./kubeconform -strict -summary \
             -schema-location default \
             -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
@@ -94,6 +96,24 @@ jobs:
           terraform fmt -check -recursive
           terraform init -backend=false -input=false
           terraform validate
+
+  dags:
+    name: Проверка DAG Airflow
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      # Airflow ставится с файлом ограничений версий от проекта Airflow,
+      # иначе pip подбирает несовместимые зависимости.
+      - name: Установить Airflow
+        run: |
+          pip install "apache-airflow==3.4.1" "apache-airflow-providers-cncf-kubernetes" pytest \
+            --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-3.4.1/constraints-3.12.txt"
+      - name: Импортировать DAG и проверить связи задач
+        run: python -m pytest -q tests/test_dags.py -p no:cacheprovider -o testpaths=tests
 
   security:
     name: Проверка безопасности
@@ -135,7 +155,7 @@ jobs:
 
   build:
     name: Сборка и сканирование образов
-    needs: [test, security]
+    needs: [test, dags, security]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -151,6 +171,9 @@ jobs:
           - image: credit-frontend
             context: frontend
             file: frontend/Dockerfile
+          - image: credit-train
+            context: .
+            file: docker/train.Dockerfile
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3

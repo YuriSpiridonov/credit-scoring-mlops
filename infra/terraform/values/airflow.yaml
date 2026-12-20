@@ -1,0 +1,31 @@
+# Airflow для пайплайна переобучения. KubernetesExecutor запускает
+# каждую задачу в отдельном поде, поэтому постоянные воркеры не нужны.
+executor: KubernetesExecutor
+
+# DAG берутся из репозитория через git-sync: изменение DAG попадает
+# в Airflow после merge в main без пересборки образов.
+dags:
+  gitSync:
+    enabled: true
+    repo: https://github.com/YuriSpiridonov/credit-scoring-mlops.git
+    branch: main
+    subPath: airflow/dags
+    period: 60s
+
+# Логи задач пишутся в stdout и собираются Alloy в Loki.
+logs:
+  persistence:
+    enabled: false
+
+postgresql:
+  enabled: true
+  primary:
+    persistence:
+      size: 8Gi
+
+webserver:
+  defaultUser:
+    enabled: false
+
+nodeSelector:
+  workload: cpu

@@ -1,0 +1,17 @@
+# Пространство имен для подов пайплайна переобучения и мониторинга.
+#   kubectl apply -k k8s/pipeline
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - namespace.yaml
+  - rbac.yaml
+  - networkpolicy.yaml
+
+secretGenerator:
+  - name: credit-pipeline-secrets
+    namespace: credit-pipeline
+    envs:
+      - secrets.env
+    options:
+      disableNameSuffixHash: true

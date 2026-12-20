@@ -1,6 +1,6 @@
 # Разовый бенчмарк на GPU-узле (NVIDIA T4). Запуск:
-#   kubectl -n credit-staging apply -f k8s/jobs/benchmark-gpu.yaml
-#   kubectl -n credit-staging logs -f job/benchmark-gpu
+#   kubectl -n credit-pipeline apply -f k8s/jobs/benchmark-gpu.yaml
+#   kubectl -n credit-pipeline logs -f job/benchmark-gpu
 # Группа GPU-узлов масштабируется с нуля, первый запуск ждет узел
 # несколько минут. После завершения узел удаляется автоматически.
 apiVersion: batch/v1
@@ -39,7 +39,7 @@ spec:
               cat reports/benchmark/yc-t4.md
           envFrom:
             - secretRef:
-                name: credit-s3
+                name: credit-pipeline-secrets
           resources:
             limits:
               nvidia.com/gpu: 1

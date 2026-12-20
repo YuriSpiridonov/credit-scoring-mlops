@@ -1,8 +1,9 @@
 stages:
   prepare:
-    cmd: python -m src.data.prepare --input UCI_Credit_Card.csv --output data/processed/credit_card.csv
+    cmd: python -m src.data.prepare --input UCI_Credit_Card.csv --incoming data/incoming --output data/processed/credit_card.csv
     deps:
       - UCI_Credit_Card.csv
+      - data/incoming
       - src/data/validation.py
       - src/data/prepare.py
     outs:

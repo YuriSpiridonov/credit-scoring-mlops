@@ -1,0 +1,80 @@
+name: Model update
+
+# Пайплайн переобучения (Airflow) после принятия кандидата отправляет
+# событие repository_dispatch. Workflow забирает файлы кандидата из
+# Object Storage и открывает pull request с новым dvc.lock. После
+# ревью и merge модель выкатывается обычным CI/CD.
+
+on:
+  repository_dispatch:
+    types: [model-candidate]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  pull-request:
+    name: Pull request с новой моделью
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Значение из события передается через env, а не подставляется
+      # в текст команды: так исключена подстановка shell-команд.
+      RUN_ID: ${{ github.event.client_payload.run_id }}
+      BUCKET: ${{ vars.PIPELINE_BUCKET }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: ru-central1
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Проверить идентификатор запуска
+        run: |
+          if ! [[ "$RUN_ID" =~ ^[0-9A-Za-z-]+$ ]]; then
+            echo "Недопустимый run_id: $RUN_ID"
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - name: Скачать файлы кандидата
+        run: |
+          src="s3://$BUCKET/candidates/$RUN_ID"
+          endpoint="--endpoint-url https://storage.yandexcloud.net"
+          aws s3 cp $endpoint "$src/dvc.lock" dvc.lock
+          aws s3 cp $endpoint "$src/incoming.dvc" data/incoming.dvc
+          aws s3 cp $endpoint "$src/metrics_nn.json" metrics_nn.json
+          aws s3 cp $endpoint "$src/onnx_validation.json" reports/onnx_validation.json
+          aws s3 cp $endpoint "$src/optimization.json" reports/optimization.json
+          aws s3 cp $endpoint "$src/result.json" "$RUNNER_TEMP/result.json"
+      - name: Подготовить описание pull request
+        run: |
+          python - <<'EOF'
+          import json, os
+          result = json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "result.json")))
+          lines = [
+              f"Кандидат `{result['run_id']}` прошел автоматические проверки.",
+              "",
+              f"Новые партии: {', '.join(result['new_batches']) or 'нет'}",
+              f"Проверка на: {result['holdout']}",
+              "",
+              "| Проверка | Итог | Значение | Правило |",
+              "|---|---|---|---|",
+          ]
+          for check in result["checks"]:
+              status = "пройдена" if check["passed"] else "НЕ пройдена"
+              lines.append(f"| {check['name']} | {status} | {check['value']} | {check['rule']} |")
+          lines += ["", "Метрики на тестовой части:", "", "```json",
+                    json.dumps(result["metrics"], indent=2), "```"]
+          open(os.path.join(os.environ["RUNNER_TEMP"], "body.md"), "w").write("\n".join(lines))
+          EOF
+      - name: Создать ветку и pull request
+        run: |
+          branch="model/$RUN_ID"
+          git config user.name "credit-pipeline"
+          git config user.email "credit-pipeline@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add dvc.lock data/incoming.dvc metrics_nn.json reports/onnx_validation.json reports/optimization.json
+          git commit -m "Обновить модель по итогам переобучения $RUN_ID"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "Новая модель $RUN_ID" \
+            --body-file "$RUNNER_TEMP/body.md"

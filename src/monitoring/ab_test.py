@@ -69,7 +69,11 @@ def compare(y, prob_a, prob_b, threshold: float = 0.5) -> dict:
         [np.sum(correct_a & correct_b), np.sum(correct_a & ~correct_b)],
         [np.sum(~correct_a & correct_b), np.sum(~correct_a & ~correct_b)],
     ]
-    mcnemar_p = mcnemar(table, exact=False, correction=True).pvalue
+    # Если модели ни разу не разошлись, различий нет и p-value равно 1.
+    if table[0][1] + table[1][0] == 0:
+        mcnemar_p = 1.0
+    else:
+        mcnemar_p = mcnemar(table, exact=False, correction=True).pvalue
 
     approved = [int(np.sum(~pred_a)), int(np.sum(~pred_b))]
     _, approval_p = proportions_ztest(approved, [len(y), len(y)])

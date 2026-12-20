@@ -1,17 +1,22 @@
 schema: '2.0'
 stages:
   prepare:
-    cmd: python -m src.data.prepare --input UCI_Credit_Card.csv --output 
-      data/processed/credit_card.csv
+    cmd: python -m src.data.prepare --input UCI_Credit_Card.csv --incoming 
+      data/incoming --output data/processed/credit_card.csv
     deps:
     - path: UCI_Credit_Card.csv
       hash: md5
       md5: 63d066fff365977c74ff63f844a5b039
       size: 2892996
+    - path: data/incoming
+      hash: md5
+      md5: d751713988987e9331980363e24189ce.dir
+      size: 0
+      nfiles: 0
     - path: src/data/prepare.py
       hash: md5
-      md5: 2a214a3c3ff55f55439d447a90a48adf
-      size: 892
+      md5: e07461a53b524480aa3aae93e0cbe1c6
+      size: 1710
     - path: src/data/validation.py
       hash: md5
       md5: 66995fcf1b32d1bd9f08f498914fdf76
@@ -145,8 +150,8 @@ stages:
       size: 58719
     - path: src/models/optimize.py
       hash: md5
-      md5: 3b2601fead3d9a7431be836bb681dbcb
-      size: 7653
+      md5: b3c9151af3b0155b6fb257feedf37b4d
+      size: 7677
     outs:
     - path: models/credit_nn_int8.onnx
       hash: md5
@@ -158,5 +163,5 @@ stages:
       size: 27525
     - path: reports/optimization.json
       hash: md5
-      md5: 931bb19d224a4a6cf0e848d8626217ae
+      md5: 0ae377041dabefca3c8efc38be1f06a9
       size: 657

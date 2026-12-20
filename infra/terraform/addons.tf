@@ -74,3 +74,19 @@ resource "helm_release" "istio_ingressgateway" {
 
   depends_on = [helm_release.istiod]
 }
+
+# Airflow ставится только в production: staging проверяет сервис,
+# а переобучение работает с данными продакшена.
+resource "helm_release" "airflow" {
+  count            = var.environment == "production" ? 1 : 0
+  name             = "airflow"
+  repository       = "https://airflow.apache.org"
+  chart            = "airflow"
+  version          = "1.18.0"
+  namespace        = "airflow"
+  create_namespace = true
+  timeout          = 1200
+  values           = [file("${path.module}/values/airflow.yaml")]
+
+  depends_on = [module.kubernetes]
+}

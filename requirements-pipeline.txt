@@ -1,0 +1,14 @@
+# Зависимости образа переобучения: все из requirements.txt без
+# инструментов разработки. Колеса PyTorch только для CPU.
+--extra-index-url https://download.pytorch.org/whl/cpu
+-r requirements-serve.txt
+torch==2.16.0
+onnx==1.24.0
+onnxscript==0.7.2
+mlflow==3.18.2
+dvc[s3]==3.67.1
+evidently==0.7.23
+PyYAML>=6.0
+boto3>=1.34
+statsmodels>=0.14
+requests>=2.31
