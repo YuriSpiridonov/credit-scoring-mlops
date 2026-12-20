@@ -82,6 +82,9 @@ jobs:
               -schema-location default \
               -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
           done
+          kubectl kustomize k8s/monitoring | ./kubeconform -strict -summary \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.9.8
@@ -214,6 +217,7 @@ jobs:
             credit-api=$REGISTRY/credit-api:$IMAGE_TAG \
             credit-frontend=$REGISTRY/credit-frontend:$IMAGE_TAG
           kubectl apply -k .
+          kubectl apply -k ../../monitoring
           kubectl -n $NAMESPACE rollout status deployment/credit-api --timeout=300s
           kubectl -n $NAMESPACE rollout status deployment/credit-frontend --timeout=300s
       - uses: actions/setup-python@v5
@@ -276,6 +280,7 @@ jobs:
           kustomize edit add patch --kind Deployment --name credit-api \
             --patch "[{\"op\":\"replace\",\"path\":\"/spec/template/metadata/labels/version\",\"value\":\"$VERSION\"}]"
           kubectl apply -k .
+          kubectl apply -k ../../monitoring
           kubectl -n $NAMESPACE rollout status deployment/credit-api --timeout=600s
 
   monitor:

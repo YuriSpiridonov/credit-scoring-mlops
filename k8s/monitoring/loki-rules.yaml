@@ -1,0 +1,41 @@
+# Алерты по логам. Loki ruler вычисляет запросы LogQL и отправляет
+# алерты в тот же Alertmanager, что и Prometheus.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: credit-loki-rules
+  labels:
+    loki_rule: "1"
+data:
+  credit-api.yaml: |
+    groups:
+      - name: credit-api.logs
+        rules:
+          - alert: CreditApiErrorLogs
+            expr: sum by (namespace) (count_over_time({app="credit-api", level="error"}[5m])) > 10
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Больше 10 ошибок в логах API за 5 минут"
+              runbook_url: https://github.com/YuriSpiridonov/credit-scoring-mlops/blob/main/docs/runbook.md#creditapierrorlogs
+
+          - alert: CreditApiSlowRequestsInLogs
+            expr: |
+              sum by (namespace) (count_over_time({app="credit-api"} | json | duration_ms > 1000 [10m])) > 20
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Больше 20 запросов дольше секунды за 10 минут"
+              runbook_url: https://github.com/YuriSpiridonov/credit-scoring-mlops/blob/main/docs/runbook.md#creditapislowrequestsinlogs
+
+          - alert: CreditIngressErrors
+            expr: |
+              sum(count_over_time({namespace="ingress-nginx"} |~ "credit-.*" | json | status >= 500 [5m])) > 20
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Ingress возвращает много ответов 5xx для сервиса скоринга"
+              runbook_url: https://github.com/YuriSpiridonov/credit-scoring-mlops/blob/main/docs/runbook.md#creditingresserrors

@@ -1,0 +1,25 @@
+# Объекты мониторинга приложения: дашборды, правила алертов по метрикам
+# и по логам. Применяются в пространство имен monitoring:
+#   kubectl apply -k k8s/monitoring
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: monitoring
+
+resources:
+  - prometheus-rules.yaml
+  - loki-rules.yaml
+
+# Sidecar Grafana загружает дашборды из ConfigMap с этой меткой.
+configMapGenerator:
+  - name: credit-dashboards
+    files:
+      - dashboards/credit-api.json
+      - dashboards/credit-model.json
+      - dashboards/credit-logs.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"
+      annotations:
+        grafana_folder: Credit Scoring

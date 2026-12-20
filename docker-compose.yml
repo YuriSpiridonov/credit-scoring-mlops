@@ -33,3 +33,50 @@ services:
   redis:
     image: redis:7.4-alpine
     command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+
+  # Стек мониторинга запускается отдельно:
+  #   docker compose --profile monitoring up --build
+  # Grafana: http://localhost:3000 (admin / admin), Prometheus: :9090
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    profiles: [monitoring]
+    # Правила берутся из того же PrometheusRule, что и в кластере:
+    # скрипт monitoring/local/extract_rules.py вырезает из него spec.
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+    volumes:
+      - ./monitoring/local/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/local/rules.yml:/etc/prometheus/rules.yml:ro
+    ports:
+      - "9090:9090"
+
+  pushgateway:
+    image: prom/pushgateway:v1.10.0
+    profiles: [monitoring]
+    ports:
+      - "9091:9091"
+
+  loki:
+    image: grafana/loki:3.3.0
+    profiles: [monitoring]
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+
+  alloy:
+    image: grafana/alloy:v1.5.0
+    profiles: [monitoring]
+    command: ["run", "/etc/alloy/config.alloy"]
+    volumes:
+      - ./monitoring/local/alloy.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    profiles: [monitoring]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    volumes:
+      - ./monitoring/local/grafana/datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro
+      - ./monitoring/local/grafana/dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
+      - ./k8s/monitoring/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"

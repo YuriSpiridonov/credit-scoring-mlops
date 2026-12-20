@@ -1,0 +1,105 @@
+groups:
+- name: credit-api.availability
+  rules:
+  - alert: CreditApiDown
+    expr: sum by (namespace) (kube_deployment_status_replicas_ready{deployment="credit-api",
+      namespace=~"credit-.*"}) == 0
+    for: 2m
+    labels:
+      severity: critical
+    annotations:
+      summary: Нет готовых подов API в {{ $labels.namespace }}
+      description: Сервис скоринга не принимает запросы больше 2 минут.
+      runbook_url: https://github.com/YuriSpiridonov/credit-scoring-mlops/blob/main/docs/runbook.md#creditapidown
+  - alert: CreditApiHighErrorRate
+    expr: "sum by (namespace) (rate(http_requests_total{job=\"credit-api\", status=~\"\
+      5..\"}[5m]))\n  / sum by (namespace) (rate(http_requests_total{job=\"credit-api\"\
+      }[5m])) > 0.01\n"
+    for: 5m
+    labels:
+      severity: critical
+    annotations:
+      summary: Доля ошибок 5xx выше 1% в {{ $labels.namespace }}
+      description: 'Текущее значение: {{ $value | humanizePercentage }}.'
+      runbook_url: https://github.com/YuriSpiridonov/credit-scoring-mlops/blob/main/docs/runbook.md#creditapihigherrorrate
+  - alert: CreditApiHighLatency
+    expr: "histogram_quantile(0.95, sum by (namespace, le) (\n  rate(http_request_duration_seconds_bucket{job=\"\
+      credit-api\", path=\"/predict\"}[5m]))) > 0.3\n"
+    for: 10m
+    labels:
+      severity: warning
+    annotations:
+      summary: p95 задержки /predict выше 300 мс в {{ $labels.namespace }}
+      description: 'Текущее значение: {{ $value | humanizeDuration }}.'
+      runbook_url: https://github.com/YuriSpiridonov/credit-scoring-mlops/blob/main/docs/runbook.md#creditapihighlatency
+  - alert: CreditApiPodRestarts
+    expr: increase(kube_pod_container_status_restarts_total{namespace=~"credit-.*",
+      container="api"}[30m]) > 2
+    labels:
+      severity: warning
+    annotations:
+      summary: Под {{ $labels.pod }} перезапускался больше 2 раз за 30 минут
+      runbook_url: https://github.com/YuriSpiridonov/credit-scoring-mlops/blob/main/docs/runbook.md#creditapipodrestarts
+  - alert: CreditApiHpaAtMax
+    expr: "kube_horizontalpodautoscaler_status_current_replicas{horizontalpodautoscaler=\"\
+      credit-api\"}\n  >= kube_horizontalpodautoscaler_spec_max_replicas{horizontalpodautoscaler=\"\
+      credit-api\"}\n"
+    for: 15m
+    labels:
+      severity: warning
+    annotations:
+      summary: HPA работает на максимуме реплик в {{ $labels.namespace }}
+      description: Нагрузка выше расчетной, задержка может расти.
+      runbook_url: https://github.com/YuriSpiridonov/credit-scoring-mlops/blob/main/docs/runbook.md#creditapihpaatmax
+  - alert: CreditApiValidationErrors
+    expr: "sum by (namespace) (rate(model_validation_errors_total[10m]))\n  / sum\
+      \ by (namespace) (rate(http_requests_total{job=\"credit-api\", path=~\"/predict.*\"\
+      }[10m])) > 0.05\n"
+    for: 10m
+    labels:
+      severity: warning
+    annotations:
+      summary: Больше 5% запросов не проходят проверку входа
+      description: Вероятно, изменился формат данных у системы-клиента.
+      runbook_url: https://github.com/YuriSpiridonov/credit-scoring-mlops/blob/main/docs/runbook.md#creditapivalidationerrors
+- name: credit-model.quality
+  rules:
+  - alert: CreditPredictionShift
+    expr: "abs(\n  sum by (namespace) (rate(model_predictions_total{prediction=\"\
+      1\"}[1h]))\n    / sum by (namespace) (rate(model_predictions_total[1h]))\n \
+      \ - sum by (namespace) (rate(model_predictions_total{prediction=\"1\"}[7d]))\n\
+      \    / sum by (namespace) (rate(model_predictions_total[7d]))\n) > 0.1\n"
+    for: 30m
+    labels:
+      severity: warning
+    annotations:
+      summary: Доля прогнозов дефолта за час отличается от недельной больше чем на
+        10 п.п.
+      runbook_url: https://github.com/YuriSpiridonov/credit-scoring-mlops/blob/main/docs/runbook.md#creditpredictionshift
+  - alert: CreditDataDrift
+    expr: credit_drift_dataset_drift{job="credit-drift"} == 1
+    labels:
+      severity: warning
+    annotations:
+      summary: Evidently нашел дрифт входных данных
+      description: 'Доля признаков с дрифтом: {{ with query "credit_drift_share_drifted_columns"
+        }}{{ . | first | value | humanizePercentage }}{{ end }}. DAG переобучения
+        запустится автоматически.'
+      runbook_url: https://github.com/YuriSpiridonov/credit-scoring-mlops/blob/main/docs/runbook.md#creditdatadrift
+  - alert: CreditModelPerformanceDecay
+    expr: credit_model_roc_auc{job="credit-drift"} < credit_model_reference_roc_auc{job="credit-drift"}
+      - 0.03
+    labels:
+      severity: critical
+    annotations:
+      summary: ROC-AUC модели упал больше чем на 0.03 от уровня обучения
+      description: 'Текущий ROC-AUC: {{ $value | printf "%.3f" }}.'
+      runbook_url: https://github.com/YuriSpiridonov/credit-scoring-mlops/blob/main/docs/runbook.md#creditmodelperformancedecay
+  - alert: CreditDriftCheckStale
+    expr: time() - credit_drift_last_run_timestamp_seconds{job="credit-drift"} > 2
+      * 86400
+    labels:
+      severity: warning
+    annotations:
+      summary: Проверка дрифта не запускалась больше 2 суток
+      runbook_url: https://github.com/YuriSpiridonov/credit-scoring-mlops/blob/main/docs/runbook.md#creditdriftcheckstale
