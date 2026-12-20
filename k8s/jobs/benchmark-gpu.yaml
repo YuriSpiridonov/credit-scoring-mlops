@@ -1,0 +1,49 @@
+# Разовый бенчмарк на GPU-узле (NVIDIA T4). Запуск:
+#   kubectl -n credit-staging apply -f k8s/jobs/benchmark-gpu.yaml
+#   kubectl -n credit-staging logs -f job/benchmark-gpu
+# Группа GPU-узлов масштабируется с нуля, первый запуск ждет узел
+# несколько минут. После завершения узел удаляется автоматически.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: benchmark-gpu
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      annotations:
+        # Sidecar Istio не дает Job завершиться, для разовой задачи он не нужен.
+        sidecar.istio.io/inject: "false"
+    spec:
+      restartPolicy: Never
+      nodeSelector:
+        workload: gpu
+      tolerations:
+        - key: nvidia.com/gpu
+          operator: Equal
+          value: "true"
+          effect: NoSchedule
+      containers:
+        - name: benchmark
+          image: cr.yandex/REGISTRY_ID/credit-train:latest
+          command: ["/bin/bash", "-c"]
+          # onnxruntime-gpu ставится на время задачи, чтобы не держать
+          # в обычном образе тяжелую сборку с CUDA.
+          args:
+            - |
+              set -e
+              pip install --user --no-cache-dir onnxruntime-gpu==1.32.0
+              dvc pull prepare convert_onnx optimize
+              python -m src.benchmark.benchmark --host yc-t4 --threads 1,4
+              cat reports/benchmark/yc-t4.md
+          envFrom:
+            - secretRef:
+                name: credit-s3
+          resources:
+            limits:
+              nvidia.com/gpu: 1
+              memory: 8Gi
+            requests:
+              cpu: "3"
+              memory: 4Gi

@@ -1,0 +1,25 @@
+# Трафик между подами внутри пространства имен идет только по mTLS.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+spec:
+  mtls:
+    mode: STRICT
+---
+# Исключение для порта API: Prometheus работает вне mesh и собирает
+# /metrics без mTLS. Кто может открыть этот порт, ограничивает
+# NetworkPolicy credit-api-ingress.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: credit-api-metrics
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: credit-api
+  mtls:
+    mode: STRICT
+  portLevelMtls:
+    8000:
+      mode: PERMISSIVE

@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Кредитный скоринг</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>Оценка вероятности дефолта</h1>
+    <p class="hint">
+      Форма отправляет данные клиента в API модели. Поля заполнены
+      примером из набора данных. Суммы указаны в тайваньских долларах.
+    </p>
+
+    <form id="application">
+      <fieldset>
+        <legend>Клиент</legend>
+        <label>Кредитный лимит <input name="LIMIT_BAL" type="number" min="1" value="20000" required></label>
+        <label>Пол
+          <select name="SEX"><option value="1">мужской</option><option value="2" selected>женский</option></select>
+        </label>
+        <label>Образование
+          <select name="EDUCATION">
+            <option value="1">магистратура и выше</option>
+            <option value="2" selected>университет</option>
+            <option value="3">школа</option>
+            <option value="4">другое</option>
+          </select>
+        </label>
+        <label>Семейное положение
+          <select name="MARRIAGE">
+            <option value="1" selected>в браке</option>
+            <option value="2">не в браке</option>
+            <option value="3">другое</option>
+          </select>
+        </label>
+        <label>Возраст <input name="AGE" type="number" min="18" max="100" value="24" required></label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Задержка платежа по месяцам (-2..10, 0 - без задержки)</legend>
+        <div class="grid" id="pay"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Сумма счета по месяцам</legend>
+        <div class="grid" id="bill"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Сумма платежа по месяцам</legend>
+        <div class="grid" id="payamt"></div>
+      </fieldset>
+
+      <button type="submit">Оценить</button>
+    </form>
+
+    <section id="result" hidden>
+      <h2>Результат</h2>
+      <div class="bar"><div id="bar-fill"></div></div>
+      <p id="result-text"></p>
+      <p class="hint" id="result-meta"></p>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

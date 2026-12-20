@@ -1,0 +1,20 @@
+# Prometheus Operator находит сервис по меткам и собирает /metrics.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: credit-api
+  labels:
+    release: kube-prometheus-stack
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: credit-api
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+  # Метки track и version из пода попадают в метрики: по ним
+  # дашборд сравнивает stable и canary версии модели.
+  podTargetLabels:
+    - track
+    - version

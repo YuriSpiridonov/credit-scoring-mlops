@@ -1,0 +1,14 @@
+# Зависимости образа API. Версии зафиксированы точно: препроцессор
+# сохранен через joblib и загружается только той же версией sklearn.
+# PyTorch, MLflow и DVC в образ API не входят.
+fastapi==0.168.3
+uvicorn[standard]==0.58.0
+pydantic==2.14.4
+onnxruntime==1.32.0
+scikit-learn==1.10.0
+numpy==2.5.5
+pandas==3.1.2
+pandera==0.37.1
+joblib==1.6.0
+prometheus-client==0.27.0
+redis==8.2.1

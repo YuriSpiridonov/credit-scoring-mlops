@@ -1,0 +1,40 @@
+# Исходное состояние: весь трафик идет в stable. Скрипт выкатки
+# меняет веса, добавляет зеркалирование (shadow) или правила A/B.
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: credit-api
+spec:
+  hosts:
+    - credit-api
+    - api.credit.example.com
+  gateways:
+    - mesh
+    - credit-api-gateway
+  http:
+    # Явный выбор версии по заголовку: для smoke-тестов новой версии
+    # до переключения трафика и для закрепленных групп в A/B-тесте.
+    - name: pinned-canary
+      match:
+        - headers:
+            x-model-track:
+              exact: canary
+      route:
+        - destination:
+            host: credit-api
+            subset: canary
+    - name: main
+      route:
+        - destination:
+            host: credit-api
+            subset: stable
+          weight: 100
+        - destination:
+            host: credit-api
+            subset: canary
+          weight: 0
+      timeout: 5s
+      retries:
+        attempts: 2
+        perTryTimeout: 2s
+        retryOn: 5xx,reset,connect-failure

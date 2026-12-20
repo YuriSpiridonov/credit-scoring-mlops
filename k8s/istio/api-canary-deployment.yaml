@@ -1,0 +1,81 @@
+# Вторая версия API для canary, blue-green, A/B и shadow. В git число
+# реплик 0: скрипт scripts/deploy/rollout.py задает образ и масштаб
+# на время выкатки, а после нее возвращает 0.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: credit-api-canary
+  labels:
+    app.kubernetes.io/name: credit-api
+    track: canary
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: credit-api
+      track: canary
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: credit-api
+        track: canary
+        version: dev
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      nodeSelector:
+        workload: cpu
+      containers:
+        - name: api
+          image: credit-api
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: credit-api-config
+          env:
+            - name: MODEL_VERSION
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['version']
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: credit-secrets
+                  key: REDIS_PASSWORD
+            - name: REDIS_URL
+              value: redis://:$(REDIS_PASSWORD)@credit-redis:6379/0
+          resources:
+            requests:
+              cpu: "1"
+              memory: 384Mi
+            limits:
+              cpu: "1"
+              memory: 768Mi
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

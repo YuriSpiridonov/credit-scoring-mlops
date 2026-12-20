@@ -15,3 +15,6 @@ reports/drift/*.html
 task.md
 TASK.md
 .claude/
+
+# Секреты Kubernetes создаются в CI
+k8s/overlays/*/secrets.env

@@ -1,0 +1,18 @@
+# Отдельный вход для внешних систем банка (B2B API) через Istio.
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: credit-api-gateway
+spec:
+  selector:
+    istio: ingressgateway
+  servers:
+    - port:
+        number: 443
+        name: https
+        protocol: HTTPS
+      tls:
+        mode: SIMPLE
+        credentialName: credit-api-tls
+      hosts:
+        - api.credit.example.com

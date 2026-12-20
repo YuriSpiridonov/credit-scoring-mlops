@@ -1,0 +1,35 @@
+# Локальный запуск сервиса без Kubernetes: API, frontend и Redis.
+# Модель берется из каталога models/ (сначала выполните dvc repro).
+#   docker compose up --build
+# Интерфейс: http://localhost:8080, API: http://localhost:8000/docs
+
+services:
+  api:
+    build:
+      context: .
+      args:
+        MODEL_SOURCE: local
+        MODEL_VERSION: local
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      LOG_LEVEL: INFO
+    ports:
+      - "8000:8000"
+    depends_on:
+      - redis
+    read_only: true
+    tmpfs:
+      - /tmp
+
+  frontend:
+    build: ./frontend
+    environment:
+      API_URL: http://api:8000
+    ports:
+      - "8080:8080"
+    depends_on:
+      - api
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]

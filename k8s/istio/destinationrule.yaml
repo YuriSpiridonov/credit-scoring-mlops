@@ -1,0 +1,25 @@
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: credit-api
+spec:
+  host: credit-api
+  trafficPolicy:
+    connectionPool:
+      http:
+        http1MaxPendingRequests: 100
+        maxRequestsPerConnection: 100
+    # Outlier detection убирает из балансировки под, который отвечает
+    # ошибками 5xx подряд. Это защита на уровне отдельного пода.
+    outlierDetection:
+      consecutive5xxErrors: 5
+      interval: 10s
+      baseEjectionTime: 30s
+      maxEjectionPercent: 50
+  subsets:
+    - name: stable
+      labels:
+        track: stable
+    - name: canary
+      labels:
+        track: canary

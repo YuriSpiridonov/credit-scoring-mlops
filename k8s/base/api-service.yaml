@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: credit-api
+  labels:
+    app.kubernetes.io/name: credit-api
+spec:
+  type: ClusterIP
+  # Селектор без метки track: Service включает и stable, и canary поды.
+  # Долю трафика между ними задает Istio (k8s/istio).
+  selector:
+    app.kubernetes.io/name: credit-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

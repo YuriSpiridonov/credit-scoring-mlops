@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: credit-staging
+  labels:
+    # Istio добавляет sidecar во все поды пространства имен.
+    istio-injection: enabled

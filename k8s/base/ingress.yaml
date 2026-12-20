@@ -1,0 +1,59 @@
+# Два объекта Ingress, потому что аннотации действуют на весь объект.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: credit-api
+  annotations:
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+    # Ingress отправляет запрос на ClusterIP сервиса с заголовком Host
+    # сервиса. Тогда sidecar Istio в поде ingress-nginx применяет
+    # VirtualService, и правила canary и A/B работают для внешнего трафика.
+    nginx.ingress.kubernetes.io/service-upstream: "true"
+    nginx.ingress.kubernetes.io/upstream-vhost: credit-api.NAMESPACE.svc.cluster.local
+    # Ограничение частоты запросов с одного адреса защищает от перебора.
+    nginx.ingress.kubernetes.io/limit-rps: "50"
+    nginx.ingress.kubernetes.io/proxy-body-size: 2m
+    cert-manager.io/cluster-issuer: letsencrypt
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - credit.example.com
+      secretName: credit-scoring-tls
+  rules:
+    - host: credit.example.com
+      http:
+        paths:
+          - path: /api(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: credit-api
+                port:
+                  name: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: credit-frontend
+  annotations:
+    nginx.ingress.kubernetes.io/service-upstream: "true"
+    cert-manager.io/cluster-issuer: letsencrypt
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - credit.example.com
+      secretName: credit-scoring-tls
+  rules:
+    - host: credit.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: credit-frontend
+                port:
+                  name: http

@@ -1,7 +1,7 @@
 $ErrorActionPreference = "Stop"
 
 # Собрать образ приложения.
-docker build --tag credit-default-api:demo .
+docker build --build-arg MODEL_SOURCE=local --tag credit-default-api:demo .
 
 # Запустить контейнер для демонстрации API.
 $containerId = docker run --detach --publish 8000:8000 credit-default-api:demo
@@ -9,7 +9,7 @@ try {
     # Дождаться готовности документации FastAPI.
     for ($attempt = 0; $attempt -lt 20; $attempt++) {
         try {
-            Invoke-WebRequest -Uri "http://127.0.0.1:8000/docs" -UseBasicParsing | Out-Null
+            Invoke-WebRequest -Uri "http://127.0.0.1:8000/ready" -UseBasicParsing | Out-Null
             break
         } catch {
             if ($attempt -eq 19) {

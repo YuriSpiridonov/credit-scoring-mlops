@@ -1,0 +1,11 @@
+# Компонент Istio подключается в overlay. Он добавляет canary-Deployment
+# и правила маршрутизации для canary, blue-green, A/B и shadow.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - api-canary-deployment.yaml
+  - destinationrule.yaml
+  - virtualservice.yaml
+  - gateway.yaml
+  - peerauthentication.yaml
