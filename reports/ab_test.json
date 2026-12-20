@@ -1,0 +1,21 @@
+{
+  "rows": 6000,
+  "model_a": {
+    "roc_auc": 0.7427,
+    "f1": 0.5128,
+    "approval_rate": 0.733
+  },
+  "model_b": {
+    "roc_auc": 0.7741,
+    "f1": 0.5244,
+    "approval_rate": 0.712
+  },
+  "roc_auc_difference": 0.0314,
+  "roc_auc_difference_ci95": [
+    0.0226,
+    0.0399
+  ],
+  "mcnemar_p_value": 0.218076,
+  "approval_rate_p_value": 0.010205,
+  "winner": "B"
+}

@@ -1,14 +1,18 @@
-"""Проверка дрейфа вероятностей через API модели."""
+"""Проверка дрейфа вероятностей через API модели.
+
+Скрипт сравнивает вероятности развернутого API с вероятностями той же
+ONNX-модели, посчитанными локально. Большой PSI означает, что в API
+работает не та версия модели или препроцессора.
+"""
 
 import argparse
 import json
 from pathlib import Path
 
-import joblib
 import requests
 
-from src.data.validation import load_and_validate
-from src.features import make_features
+from src.data.validation import TARGET, load_and_validate
+from src.models.inference import OnnxPredictor
 from src.monitoring.drift import psi
 
 
@@ -31,6 +35,7 @@ def calculate_drift(
     input_path: str | Path,
     model_path: str | Path,
     base_url: str,
+    preprocessor_path: str | Path = "models/preprocessor.joblib",
     sample_size: int = 100,
 ) -> float:
     """Сравнить вероятности локальной модели и API на части набора данных."""
@@ -43,11 +48,11 @@ def calculate_drift(
 
     reference_data = data.iloc[:sample_size]
     current_data = data.iloc[-sample_size:]
-    reference_features, _ = make_features(reference_data)
-    model = joblib.load(model_path)
-    reference_probabilities = model.predict_proba(reference_features)[:, 1]
+    predictor = OnnxPredictor(str(model_path), str(preprocessor_path))
+    reference_probabilities = predictor.predict_proba(reference_data)
+    # В API уходят только признаки заявки, без целевой переменной.
     current_probabilities = [
-        request_probability(base_url, row.to_dict())
+        request_probability(base_url, row.drop(labels=[TARGET]).to_dict())
         for _, row in current_data.iterrows()
     ]
     return psi(reference_probabilities, current_probabilities)
@@ -57,7 +62,7 @@ def main() -> None:
     """Запустить проверку дрейфа из командной строки."""
     parser = argparse.ArgumentParser(description="Проверка дрейфа модели через API.")
     parser.add_argument("--input", default="UCI_Credit_Card.csv")
-    parser.add_argument("--model", default="models/credit_default.joblib")
+    parser.add_argument("--model", default="models/credit_nn.onnx")
     parser.add_argument("--base-url", default="http://127.0.0.1:8000")
     parser.add_argument("--sample-size", type=int, default=100)
     args = parser.parse_args()

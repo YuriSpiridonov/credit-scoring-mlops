@@ -18,3 +18,6 @@ TASK.md
 
 # Секреты Kubernetes создаются в CI
 k8s/overlays/*/secrets.env
+
+# Сгенерированные партии для мониторинга
+data/current/
