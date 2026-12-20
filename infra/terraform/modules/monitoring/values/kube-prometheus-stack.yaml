@@ -1,0 +1,74 @@
+prometheus:
+  prometheusSpec:
+    retention: ${prometheus_retention}
+    # Prometheus берет ServiceMonitor и PrometheusRule из всех пространств
+    # имен, а не только из тех, что созданы этим чартом.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    externalLabels:
+      environment: ${environment}
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: yc-network-ssd
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 30Gi
+    resources:
+      requests:
+        cpu: 200m
+        memory: 1Gi
+      limits:
+        memory: 2Gi
+
+grafana:
+  defaultDashboardsEnabled: true
+  # Sidecar подхватывает дашборды из ConfigMap с меткой grafana_dashboard.
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      searchNamespace: ALL
+      folderAnnotation: grafana_folder
+      provider:
+        foldersFromFilesStructure: true
+  additionalDataSources:
+    - name: Loki
+      type: loki
+      uid: loki
+      url: http://loki-gateway.monitoring.svc
+      access: proxy
+  persistence:
+    enabled: true
+    size: 5Gi
+
+alertmanager:
+  config:
+    global:
+      resolve_timeout: 5m
+    route:
+      receiver: "null"
+      group_by: ["alertname", "namespace", "severity"]
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 4h
+      routes:
+        - receiver: "null"
+          matchers:
+            - alertname = "Watchdog"
+%{ if telegram_enabled ~}
+        - receiver: telegram
+          matchers:
+            - severity =~ "warning|critical"
+%{ endif ~}
+    receivers:
+      - name: "null"
+%{ if telegram_enabled ~}
+      - name: telegram
+        telegram_configs:
+          - chat_id: ${telegram_chat_id}
+            parse_mode: HTML
+            send_resolved: true
+%{ endif ~}
