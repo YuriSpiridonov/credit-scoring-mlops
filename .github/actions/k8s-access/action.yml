@@ -1,0 +1,28 @@
+name: Доступ к кластеру
+description: Установить yc, kubectl и kustomize, получить kubeconfig кластера
+inputs:
+  sa-key-json:
+    description: JSON-ключ сервисного аккаунта Yandex Cloud
+    required: true
+  cluster-name:
+    description: Имя кластера Managed Kubernetes
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: azure/setup-kubectl@v4
+    - uses: imranismail/setup-kustomize@v2
+    - name: Установить yc и получить kubeconfig
+      shell: bash
+      env:
+        SA_KEY_JSON: ${{ inputs.sa-key-json }}
+        CLUSTER_NAME: ${{ inputs.cluster-name }}
+      run: |
+        curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -i "$HOME/yc" -n
+        echo "$HOME/yc/bin" >> "$GITHUB_PATH"
+        # Ключ передается через переменную окружения, а не подстановкой
+        # в текст команды: так он не попадет в лог при ошибке.
+        echo "$SA_KEY_JSON" > "$RUNNER_TEMP/key.json"
+        "$HOME/yc/bin/yc" config set service-account-key "$RUNNER_TEMP/key.json"
+        rm "$RUNNER_TEMP/key.json"
+        "$HOME/yc/bin/yc" managed-kubernetes cluster get-credentials "$CLUSTER_NAME" --external --force

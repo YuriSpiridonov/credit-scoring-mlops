@@ -1,0 +1,309 @@
+name: CI/CD
+
+# Пайплайн: test -> security -> build -> deploy staging -> deploy production
+# -> monitor. Pull request проходит только проверки. Push в main
+# выкатывает staging. Тег v* или ручной запуск выкатывает production
+# после подтверждения в окружении GitHub "production".
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      strategy:
+        description: "Стратегия выкатки в production"
+        type: choice
+        options: [canary, bluegreen, shadow, ab]
+        default: canary
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PYTHON_VERSION: "3.12"
+  REGISTRY: cr.yandex/${{ secrets.YC_REGISTRY_ID }}
+  IMAGE_TAG: ${{ github.sha }}
+  MLFLOW_DISABLE_AGENT_HINT: "1"
+
+jobs:
+  test:
+    name: Тесты и проверка конфигураций
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - name: Установить зависимости
+        run: python -m pip install -r requirements.txt
+      - name: Проверить стиль
+        run: |
+          python -m flake8 src tests scripts
+          python -m black --check src tests scripts
+      - name: Получить модель из DVC или обучить заново
+        # В форках секретов нет: тогда модель обучается в CI.
+        run: |
+          if [ -n "$AWS_ACCESS_KEY_ID" ]; then
+            dvc pull prepare train_nn convert_onnx optimize
+          else
+            dvc repro optimize
+          fi
+      - name: Проверить, что dvc.lock соответствует коду
+        if: env.AWS_ACCESS_KEY_ID != ''
+        run: dvc status --quiet
+      - name: Запустить тесты
+        run: python -m pytest -q --junitxml=test-results.xml
+      - name: Проверить конвертацию в ONNX
+        run: python -m src.models.onnx_conversion
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: |
+            test-results.xml
+            reports/onnx_validation.json
+      - name: Проверить манифесты Kubernetes
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz
+          for env in staging production; do
+            cp k8s/overlays/$env/secrets.env.example k8s/overlays/$env/secrets.env
+            kubectl kustomize k8s/overlays/$env | ./kubeconform -strict -summary \
+              -schema-location default \
+              -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+          done
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - name: Проверить Terraform
+        working-directory: infra/terraform
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false -input=false
+          terraform validate
+
+  security:
+    name: Проверка безопасности
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Установить сканеры
+        run: python -m pip install bandit pip-audit
+      - name: Статический анализ кода (bandit)
+        run: bandit -r src scripts -ll
+      - name: Уязвимости зависимостей API (pip-audit)
+        run: pip-audit -r requirements-serve.txt --strict
+      - name: Поиск секретов в истории (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Проверка IaC (Trivy config)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: config
+          scan-ref: .
+          severity: HIGH,CRITICAL
+          format: sarif
+          output: trivy-config.sarif
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: trivy-config.sarif
+          category: trivy-config
+
+  build:
+    name: Сборка и сканирование образов
+    needs: [test, security]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      matrix:
+        include:
+          - image: credit-api
+            context: .
+            file: Dockerfile
+          - image: credit-frontend
+            context: frontend
+            file: frontend/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Войти в Container Registry
+        env:
+          YC_SA_KEY_JSON: ${{ secrets.YC_SA_KEY_JSON }}
+        run: echo "$YC_SA_KEY_JSON" | docker login cr.yandex --username json_key --password-stdin
+      - name: Собрать образ
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          load: true
+          tags: ${{ env.REGISTRY }}/${{ matrix.image }}:${{ env.IMAGE_TAG }}
+          build-args: MODEL_VERSION=${{ github.ref_name }}-${{ github.sha }}
+          secrets: |
+            aws_access_key_id=${{ secrets.AWS_ACCESS_KEY_ID }}
+            aws_secret_access_key=${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+      # Образ с критическими уязвимостями, для которых есть исправление,
+      # не попадает в реестр.
+      - name: Сканировать образ (Trivy)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.REGISTRY }}/${{ matrix.image }}:${{ env.IMAGE_TAG }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: sarif
+          output: trivy-${{ matrix.image }}.sarif
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: trivy-${{ matrix.image }}.sarif
+          category: trivy-${{ matrix.image }}
+      - name: Отправить образ в реестр
+        run: docker push ${{ env.REGISTRY }}/${{ matrix.image }}:${{ env.IMAGE_TAG }}
+
+  deploy-staging:
+    name: Развертывание в staging
+    needs: build
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: staging
+      url: https://staging.credit.example.com
+    env:
+      NAMESPACE: credit-staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/k8s-access
+        with:
+          sa-key-json: ${{ secrets.YC_SA_KEY_JSON }}
+          cluster-name: ${{ vars.K8S_CLUSTER_NAME }}
+      - name: Применить манифесты
+        working-directory: k8s/overlays/staging
+        env:
+          REDIS_PASSWORD: ${{ secrets.REDIS_PASSWORD }}
+        run: |
+          echo "REDIS_PASSWORD=$REDIS_PASSWORD" > secrets.env
+          kustomize edit set image \
+            credit-api=$REGISTRY/credit-api:$IMAGE_TAG \
+            credit-frontend=$REGISTRY/credit-frontend:$IMAGE_TAG
+          kubectl apply -k .
+          kubectl -n $NAMESPACE rollout status deployment/credit-api --timeout=300s
+          kubectl -n $NAMESPACE rollout status deployment/credit-frontend --timeout=300s
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Smoke-тест
+        run: |
+          pip install requests
+          python -m scripts.deploy.smoke_test --base-url https://staging.credit.example.com/api
+      - name: Откатить staging при ошибке
+        if: failure()
+        run: kubectl -n $NAMESPACE rollout undo deployment/credit-api
+
+  deploy-production:
+    name: Развертывание в production
+    needs: deploy-staging
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # В настройках окружения production включено ручное подтверждение.
+    environment:
+      name: production
+      url: https://credit.example.com
+    env:
+      NAMESPACE: credit-production
+      STRATEGY: ${{ inputs.strategy || 'canary' }}
+      VERSION: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/k8s-access
+        with:
+          sa-key-json: ${{ secrets.YC_SA_KEY_JSON }}
+          cluster-name: ${{ vars.K8S_CLUSTER_NAME }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install requests
+      - name: Открыть доступ к Prometheus
+        run: |
+          kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090:9090 &
+          sleep 5
+      - name: Выкатка новой версии
+        run: |
+          python -m scripts.deploy.rollout $STRATEGY \
+            --namespace $NAMESPACE \
+            --image $REGISTRY/credit-api:$IMAGE_TAG \
+            --version $VERSION \
+            --smoke-url https://credit.example.com/api
+      - name: Синхронизировать кластер с git
+        # Для shadow и A/B stable не меняется: новая версия еще не принята.
+        if: env.STRATEGY == 'canary' || env.STRATEGY == 'bluegreen'
+        working-directory: k8s/overlays/production
+        env:
+          REDIS_PASSWORD: ${{ secrets.REDIS_PASSWORD }}
+        run: |
+          echo "REDIS_PASSWORD=$REDIS_PASSWORD" > secrets.env
+          kustomize edit set image \
+            credit-api=$REGISTRY/credit-api:$IMAGE_TAG \
+            credit-frontend=$REGISTRY/credit-frontend:$IMAGE_TAG
+          kustomize edit add patch --kind Deployment --name credit-api \
+            --patch "[{\"op\":\"replace\",\"path\":\"/spec/template/metadata/labels/version\",\"value\":\"$VERSION\"}]"
+          kubectl apply -k .
+          kubectl -n $NAMESPACE rollout status deployment/credit-api --timeout=600s
+
+  monitor:
+    name: Наблюдение после выкатки
+    needs: deploy-production
+    if: inputs.strategy == '' || inputs.strategy == 'canary' || inputs.strategy == 'bluegreen'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NAMESPACE: credit-production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/k8s-access
+        with:
+          sa-key-json: ${{ secrets.YC_SA_KEY_JSON }}
+          cluster-name: ${{ vars.K8S_CLUSTER_NAME }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install requests
+      - name: Следить за метриками 10 минут, откатить при проблемах
+        run: |
+          kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090:9090 &
+          sleep 5
+          python -m scripts.deploy.rollout monitor --namespace $NAMESPACE --step-seconds 600
+      - name: Итог в отчет запуска
+        if: always()
+        run: |
+          echo "### Выкатка ${{ github.ref_name }}" >> $GITHUB_STEP_SUMMARY
+          echo "Статус наблюдения: ${{ job.status }}" >> $GITHUB_STEP_SUMMARY
+          kubectl -n $NAMESPACE get deployment credit-api -o wide >> $GITHUB_STEP_SUMMARY
